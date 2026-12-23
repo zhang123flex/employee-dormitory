@@ -1,0 +1,26 @@
+<!doctype html>
+<html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>员工宿舍管理</title>
+<style>
+body{font:16px system-ui;background:#f1f5f9;color:#17283b;max-width:1000px;margin:40px auto;padding:16px}section{background:white;padding:22px;margin:16px 0;border-radius:12px}input,select,button{font:inherit;padding:8px;margin:4px;border:1px solid #bbc8d5;border-radius:6px}button{background:#176b87;color:white;cursor:pointer}li{padding:6px}#message{color:#a33}
+</style>
+<h1>员工宿舍管理</h1><p id="message" role="status"></p>
+<section><h2>员工</h2><form id="employee"><input name="name" placeholder="姓名" required><input name="department" placeholder="部门"><button>添加员工</button></form><ul id="employees"></ul></section>
+<section><h2>宿舍</h2><form id="dorm"><input name="roomNumber" placeholder="房间号" required><input name="capacity" type="number" min="1" placeholder="容量" required><button>添加宿舍</button></form><ul id="dorms"></ul></section>
+<section><h2>入住管理</h2><form id="stay"><select name="employeeId" required></select><select name="dormId" required></select><button>办理入住</button></form><ul id="stays"></ul></section>
+<script>
+const el=id=>document.getElementById(id);
+async function refresh(){
+const [es,ds,ss]=await Promise.all(['employees','dorms','stays'].map(x=>fetch('/api/'+x).then(r=>r.json())));
+function list(id,items,format){el(id).replaceChildren();items.forEach(x=>{let li=document.createElement('li');li.textContent=format(x);el(id).append(li)})}
+list('employees',es,x=>x.id+' · '+x.name+' · '+(x.department||''));
+list('dorms',ds,x=>x.roomNumber+' · '+ss.filter(s=>s.dormId===x.id).length+'/'+x.capacity);
+for(const [name,items,label] of [['employeeId',es,x=>x.name],['dormId',ds,x=>x.roomNumber]]){
+let sel=el('stay').elements[name];sel.replaceChildren(new Option('请选择', ''));items.forEach(x=>sel.add(new Option(label(x),x.id)))}
+list('stays',ss,x=>(es.find(e=>e.id===x.employeeId)?.name||'')+' · '+(ds.find(d=>d.id===x.dormId)?.roomNumber||''));
+ss.forEach((x,i)=>{let b=document.createElement('button');b.textContent='退宿';b.onclick=()=>send('/api/stays/'+x.id,'DELETE');el('stays').children[i].append(b)})
+}
+async function send(url,method,data){try{let r=await fetch(url,{method,headers:{'Content-Type':'application/json'},body:data?JSON.stringify(data):undefined});if(!r.ok)throw Error('操作失败，请检查输入或入住容量');el('message').textContent='操作成功';await refresh();return true}catch(e){el('message').textContent=e.message;return false}}
+for(const [id,path] of [['employee','employees'],['dorm','dorms'],['stay','stays']])el(id).onsubmit=async e=>{e.preventDefault();let data=Object.fromEntries(new FormData(e.target));for(let k of ['capacity','employeeId','dormId'])if(k in data)data[k]=Number(data[k]);if(await send('/api/'+path,'POST',data))e.target.reset()};
+refresh().catch(()=>el('message').textContent='加载失败');
+</script></html>
